@@ -77,7 +77,13 @@ const M=[
  ['dhcp','Buat DHCP server tiap VLAN','chk',true],
  ['lease','Lease time','text','1d','',s=>s.dhcp]]},
 {id:'queue',name:'Simple Queue',desc:'Limit bandwidth per IP atau subnet, dengan parent untuk membagi jatah dari queue induk.',on:false,f:[
- ['items','Daftar queue','cards',[{name:'TOTAL',target:'192.168.88.0/24',max:'50M/100M',parent:''},{name:'PC-Kasir',target:'192.168.88.10',max:'5M/10M',parent:'TOTAL'},{name:'CCTV',target:'192.168.88.20',max:'2M/2M',parent:'TOTAL'}],{add:'Tambah queue',title:'Queue',cols:[['name','Nama','Server'],['target','Target','192.168.88.30'],['max','Max limit (up/down)','10M/10M'],['parent','Parent','','parent'],['limit','Limit-at (opsional)','2M/2M'],['prio','Priority','','sel',[['','Bawaan (8)'],['1','1 (tertinggi)'],['2','2'],['3','3'],['4','4'],['5','5'],['6','6'],['7','7'],['8','8 (terendah)']]]],hint:'Parent: queue induk yang jatahnya dibagi ke queue ini. Buat dulu queue induk (misal TOTAL untuk satu subnet), lalu pilih sebagai parent di queue lain.'}]]}
+ ['items','Daftar queue','cards',[{name:'TOTAL',target:'192.168.88.0/24',max:'50M/100M',parent:''},{name:'PC-Kasir',target:'192.168.88.10',max:'5M/10M',parent:'TOTAL'},{name:'CCTV',target:'192.168.88.20',max:'2M/2M',parent:'TOTAL'}],{add:'Tambah queue',title:'Queue',cols:[['name','Nama','Server'],['target','Target','192.168.88.30'],['max','Max limit (up/down)','10M/10M'],['parent','Parent','','parent'],['limit','Limit-at (opsional)','2M/2M'],['prio','Priority','','sel',[['','Bawaan (8)'],['1','1 (tertinggi)'],['2','2'],['3','3'],['4','4'],['5','5'],['6','6'],['7','7'],['8','8 (terendah)']]]],hint:'Parent: queue induk yang jatahnya dibagi ke queue ini. Buat dulu queue induk (misal TOTAL untuk satu subnet), lalu pilih sebagai parent di queue lain.'}]]},
+{id:'qtree',name:'Queue Tree',desc:'Limit download dan upload terpisah lewat mangle + queue tree, dengan parent dan PCQ bagi rata per IP.',on:false,f:[
+ ['total','Pakai induk TOTAL','chk',true,'Semua queue berada di bawah TOTAL-DOWN dan TOTAL-UP'],
+ ['tdown','Total download','text','100M','',s=>s.total],
+ ['tup','Total upload','text','50M','',s=>s.total],
+ ['pcq','Bagi rata per IP (PCQ)','chk',true,'Setiap IP di dalam target mendapat bagian sama'],
+ ['items','Daftar queue tree','cards',[{name:'Pelanggan',target:'10.10.10.0/24',down:'60M',up:'30M',parent:''},{name:'Kantor',target:'192.168.10.0/24',down:'30M',up:'15M',parent:''},{name:'CCTV',target:'192.168.88.20',down:'5M',up:'5M',parent:''}],{add:'Tambah queue',title:'Queue',cols:[['name','Nama','Server'],['target','Target IP/subnet','192.168.88.0/24'],['down','Max download','20M','num'],['up','Max upload','10M','num'],['parent','Parent','','parent'],['prio','Priority','','sel',[['','Bawaan (8)'],['1','1 (tertinggi)'],['2','2'],['3','3'],['4','4'],['5','5'],['6','6'],['7','7'],['8','8 (terendah)']]]],hint:'Queue yang dipilih sebagai parent menjadi induk dan jatahnya dibagi ke anak-anaknya. Sisa IP di target induk otomatis masuk queue "-lain".'}]]}
 ];
 let S;
 const def=()=>{const s={ros:'7',cmt:true,safe:true,tab:'basic',seed:Date.now()%1e9};for(const m of M){const o={on:m.on};for(const f of m.f)o[f[0]]=cl(f[3]);s[m.id]=o}return s};
@@ -224,7 +230,24 @@ queue(s,o,w){const it=(s.items||[]).filter(x=>x.name||x.target);if(!it.length){w
  let left=it.filter(x=>x.name&&x.target&&x.parent!=x.name),guard=0;
  while(left.length&&guard++<50){const nx=[];for(const x of left){if(!x.parent||!names.has(x.parent)||done.has(x.parent)){out.push(x);done.add(x.name)}else nx.push(x)}if(nx.length==left.length){w.push('Queue: parent saling melingkar: '+nx.map(x=>x.name).join(', '));break}left=nx}
  for(const x of out){const tg=list(x.target).map(t=>t.includes('/')?t:t+'/32').join(','),pr=+x.prio;
-  o.push(`/queue simple add name=${q(x.name.trim())} target=${tg} max-limit=${(x.max||'1M/1M').trim()}${x.limit?' limit-at='+x.limit.trim():''}${pr?` priority=${pr}/${pr}`:''}${x.parent?' parent='+q(x.parent):''}`)}}
+  o.push(`/queue simple add name=${q(x.name.trim())} target=${tg} max-limit=${(x.max||'1M/1M').trim()}${x.limit?' limit-at='+x.limit.trim():''}${pr?` priority=${pr}/${pr}`:''}${x.parent?' parent='+q(x.parent):''}`)}},
+qtree(s,o,w){const it=(s.items||[]).filter(x=>x.name||x.target);if(!it.length){w.push('Queue Tree: belum ada queue');return}
+ const names=new Set(it.map(x=>(x.name||'').trim())),par=new Set(it.map(x=>x.parent).filter(Boolean)),done=new Set(),out=[];
+ const sp=v=>String(v||'').trim(),nmq=x=>sp(x.name).replace(/\s+/g,'-');
+ it.forEach((x,i)=>{if(!x.name)w.push(`Queue Tree ${i+1}: nama kosong`);if(!par.has(x.name)&&!x.target)w.push(`Queue Tree ${x.name||i+1}: target kosong`);if(!x.down||!x.up)w.push(`Queue Tree ${x.name||i+1}: isi max download dan upload`);if(x.parent&&!names.has(x.parent))w.push(`Queue Tree ${x.name}: parent "${x.parent}" tidak ada di daftar`);if(x.parent&&x.parent==x.name)w.push(`Queue Tree ${x.name}: parent tidak boleh dirinya sendiri`)});
+ let left=it.filter(x=>x.name&&x.parent!=x.name),g=0;
+ while(left.length&&g++<50){const nx=[];for(const x of left){if(!x.parent||!names.has(x.parent)||done.has(x.parent)){out.push(x);done.add(x.name)}else nx.push(x)}if(nx.length==left.length){w.push('Queue Tree: parent saling melingkar: '+nx.map(x=>x.name).join(', '));break}left=nx}
+ if(s.pcq)o.push('/queue type add name=pcq-down kind=pcq pcq-classifier=dst-address pcq-rate=0','/queue type add name=pcq-up kind=pcq pcq-classifier=src-address pcq-rate=0');
+ if(S.cmt)o.push('# tanda paket: upload = src-address, download = dst-address');
+ for(const x of [...out].reverse()){if(!x.target)continue;const n=nmq(x)+(par.has(x.name)?'-lain':'');
+  for(const t of list(x.target)){o.push(`/ip firewall mangle add chain=forward src-address=${t} action=mark-packet new-packet-mark=${n}-up passthrough=no comment="QT ${x.name} upload"`,`/ip firewall mangle add chain=forward dst-address=${t} action=mark-packet new-packet-mark=${n}-down passthrough=no comment="QT ${x.name} download"`)}}
+ if(s.total)o.push(`/queue tree add name=TOTAL-DOWN parent=global max-limit=${sp(s.tdown)||'100M'}`,`/queue tree add name=TOTAL-UP parent=global max-limit=${sp(s.tup)||'50M'}`);
+ for(const x of out){const n=nmq(x),leaf=!par.has(x.name),pr=+x.prio;
+  for(const [d,mx,root] of [['down',x.down,'TOTAL-DOWN'],['up',x.up,'TOTAL-UP']]){const pa=x.parent&&names.has(x.parent)?nmq({name:x.parent})+'-'+d:(s.total?root:'global');
+   o.push(`/queue tree add name=${n}-${d} parent=${pa}${leaf?` packet-mark=${n}-${d}`:''} max-limit=${sp(mx)||'1M'}${pr?' priority='+pr:''}${leaf&&s.pcq?' queue=pcq-'+d:''}`);
+   if(!leaf&&x.target)o.push(`/queue tree add name=${n}-lain-${d} parent=${n}-${d} packet-mark=${n}-lain-${d} max-limit=${sp(mx)||'1M'}${s.pcq?' queue=pcq-'+d:''}`)}}
+ if(S.fw.on&&S.fw.fast)w.push('Queue Tree: FastTrack di modul Firewall aktif, paket yang di-fasttrack tidak melewati queue tree. Matikan FastTrack');
+ if(S.queue.on)w.push('Queue Tree: Simple Queue juga aktif. Jangan pakai keduanya untuk IP yang sama, limit bisa dobel')}
 };
 
 function ifs(){const a=[...Array(12)].map((_,i)=>'ether'+(i+1)).concat(['sfp1','sfp-sfpplus1','wlan1','wlan2']);
