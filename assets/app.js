@@ -1,6 +1,7 @@
 {
 const LBM=[['pcc','LB PCC','PCC (per-connection-classifier)'],['nth','LB NTH','NTH (koneksi bergiliran)'],['ecmp','ECMP','ECMP (route multi-gateway)']];
 const cl=v=>v&&typeof v=='object'?JSON.parse(JSON.stringify(v)):v;
+const QT=[['pcq','PCQ: bagi rata per IP'],['default-small','default-small: FIFO kecil (bawaan)'],['default','default: pfifo (bawaan)'],['sfq','SFQ: adil per koneksi'],['red','RED: buang dini saat padat'],['fq-codel','FQ-CoDel: latensi rendah (v7)'],['cake','CAKE: modern, adil (v7)']];
 const TZ=['Asia/Jakarta','Asia/Makassar','Asia/Jayapura','Asia/Seoul'];
 const M=[
 {id:'basic',name:'Dasar',desc:'Identity, jam, WAN, bridge LAN, DHCP server, DNS dan NAT.',on:true,f:[
@@ -82,8 +83,9 @@ const M=[
  ['total','Pakai induk TOTAL','chk',true,'Semua queue berada di bawah TOTAL-DOWN dan TOTAL-UP'],
  ['tdown','Total download','text','100M','',s=>s.total],
  ['tup','Total upload','text','50M','',s=>s.total],
- ['pcq','Bagi rata per IP (PCQ)','chk',true,'Setiap IP di dalam target mendapat bagian sama'],
- ['items','Daftar queue tree','cards',[{name:'Pelanggan',target:'10.10.10.0/24',down:'60M',up:'30M',parent:''},{name:'Kantor',target:'192.168.10.0/24',down:'30M',up:'15M',parent:''},{name:'CCTV',target:'192.168.88.20',down:'5M',up:'5M',parent:''}],{add:'Tambah queue',title:'Queue',cols:[['name','Nama','Server'],['target','Target IP/subnet','192.168.88.0/24'],['down','Max download','20M','num'],['up','Max upload','10M','num'],['parent','Parent','','parent'],['prio','Priority','','sel',[['','Bawaan (8)'],['1','1 (tertinggi)'],['2','2'],['3','3'],['4','4'],['5','5'],['6','6'],['7','7'],['8','8 (terendah)']]]],hint:'Queue yang dipilih sebagai parent menjadi induk dan jatahnya dibagi ke anak-anaknya. Sisa IP di target induk otomatis masuk queue "-lain".'}]]}
+ ['qtype','Queue type','sel','pcq',QT],
+ ['prate','Limit per IP (pcq-rate)','text','','Kosongkan = tanpa batas per IP, cukup dibagi rata',s=>s.qtype=='pcq'],
+ ['items','Daftar queue tree','cards',[{name:'Pelanggan',target:'10.10.10.0/24',down:'60M',up:'30M',parent:''},{name:'Kantor',target:'192.168.10.0/24',down:'30M',up:'15M',parent:''},{name:'CCTV',target:'192.168.88.20',down:'5M',up:'5M',parent:''}],{add:'Tambah queue',title:'Queue',cols:[['name','Nama','Server'],['target','Target IP/subnet','192.168.88.0/24'],['down','Max download','20M','num'],['up','Max upload','10M','num'],['parent','Parent','','parent'],['prio','Priority','','sel',[['','Bawaan (8)'],['1','1 (tertinggi)'],['2','2'],['3','3'],['4','4'],['5','5'],['6','6'],['7','7'],['8','8 (terendah)']]],['qt','Queue type','','sel',[['','Ikuti pengaturan umum']].concat(QT)]],hint:'Queue yang dipilih sebagai parent menjadi induk dan jatahnya dibagi ke anak-anaknya. Sisa IP di target induk otomatis masuk queue "-lain".'}]]}
 ];
 let S;
 const def=()=>{const s={ros:'7',cmt:true,safe:true,tab:'basic',seed:Date.now()%1e9};for(const m of M){const o={on:m.on};for(const f of m.f)o[f[0]]=cl(f[3]);s[m.id]=o}return s};
@@ -237,15 +239,20 @@ qtree(s,o,w){const it=(s.items||[]).filter(x=>x.name||x.target);if(!it.length){w
  it.forEach((x,i)=>{if(!x.name)w.push(`Queue Tree ${i+1}: nama kosong`);if(!par.has(x.name)&&!x.target)w.push(`Queue Tree ${x.name||i+1}: target kosong`);if(!x.down||!x.up)w.push(`Queue Tree ${x.name||i+1}: isi max download dan upload`);if(x.parent&&!names.has(x.parent))w.push(`Queue Tree ${x.name}: parent "${x.parent}" tidak ada di daftar`);if(x.parent&&x.parent==x.name)w.push(`Queue Tree ${x.name}: parent tidak boleh dirinya sendiri`)});
  let left=it.filter(x=>x.name&&x.parent!=x.name),g=0;
  while(left.length&&g++<50){const nx=[];for(const x of left){if(!x.parent||!names.has(x.parent)||done.has(x.parent)){out.push(x);done.add(x.name)}else nx.push(x)}if(nx.length==left.length){w.push('Queue Tree: parent saling melingkar: '+nx.map(x=>x.name).join(', '));break}left=nx}
- if(s.pcq)o.push('/queue type add name=pcq-down kind=pcq pcq-classifier=dst-address pcq-rate=0','/queue type add name=pcq-up kind=pcq pcq-classifier=src-address pcq-rate=0');
+ const v7=S.ros=='7',used=new Set(),kindOf=x=>{let k=x.qt||s.qtype||'pcq';if(!v7&&(k=='fq-codel'||k=='cake')){w.push(`Queue Tree ${x.name||''}: ${k} hanya ada di RouterOS v7, diganti default-small`);k='default-small'}used.add(k);return k};
+ const qn=(k,d)=>k=='pcq'?'pcq-'+d:k=='default-small'||k=='default'?k:k+'-qt';
+ const KIND={};for(const x of out)KIND[x.name]=kindOf(x);
+ const pr8=sp(s.prate);
+ if(used.has('pcq'))o.push(`/queue type add name=pcq-down kind=pcq pcq-classifier=dst-address pcq-rate=${pr8||0}`,`/queue type add name=pcq-up kind=pcq pcq-classifier=src-address pcq-rate=${pr8||0}`);
+ for(const k of ['sfq','red','fq-codel','cake'])if(used.has(k))o.push(`/queue type add name=${k}-qt kind=${k}`);
  if(S.cmt)o.push('# tanda paket: upload = src-address, download = dst-address');
  for(const x of [...out].reverse()){if(!x.target)continue;const n=nmq(x)+(par.has(x.name)?'-lain':'');
   for(const t of list(x.target)){o.push(`/ip firewall mangle add chain=forward src-address=${t} action=mark-packet new-packet-mark=${n}-up passthrough=no comment="QT ${x.name} upload"`,`/ip firewall mangle add chain=forward dst-address=${t} action=mark-packet new-packet-mark=${n}-down passthrough=no comment="QT ${x.name} download"`)}}
  if(s.total)o.push(`/queue tree add name=TOTAL-DOWN parent=global max-limit=${sp(s.tdown)||'100M'}`,`/queue tree add name=TOTAL-UP parent=global max-limit=${sp(s.tup)||'50M'}`);
  for(const x of out){const n=nmq(x),leaf=!par.has(x.name),pr=+x.prio;
   for(const [d,mx,root] of [['down',x.down,'TOTAL-DOWN'],['up',x.up,'TOTAL-UP']]){const pa=x.parent&&names.has(x.parent)?nmq({name:x.parent})+'-'+d:(s.total?root:'global');
-   o.push(`/queue tree add name=${n}-${d} parent=${pa}${leaf?` packet-mark=${n}-${d}`:''} max-limit=${sp(mx)||'1M'}${pr?' priority='+pr:''}${leaf&&s.pcq?' queue=pcq-'+d:''}`);
-   if(!leaf&&x.target)o.push(`/queue tree add name=${n}-lain-${d} parent=${n}-${d} packet-mark=${n}-lain-${d} max-limit=${sp(mx)||'1M'}${s.pcq?' queue=pcq-'+d:''}`)}}
+   o.push(`/queue tree add name=${n}-${d} parent=${pa}${leaf?` packet-mark=${n}-${d}`:''} max-limit=${sp(mx)||'1M'}${pr?' priority='+pr:''}${leaf?' queue='+qn(KIND[x.name],d):''}`);
+   if(!leaf&&x.target)o.push(`/queue tree add name=${n}-lain-${d} parent=${n}-${d} packet-mark=${n}-lain-${d} max-limit=${sp(mx)||'1M'} queue=${qn(KIND[x.name],d)}`)}}
  if(S.fw.on&&S.fw.fast)w.push('Queue Tree: FastTrack di modul Firewall aktif, paket yang di-fasttrack tidak melewati queue tree. Matikan FastTrack');
  if(S.queue.on)w.push('Queue Tree: Simple Queue juga aktif. Jangan pakai keduanya untuk IP yang sama, limit bisa dobel')}
 };
@@ -352,6 +359,7 @@ wb.addEventListener('click',()=>{S.wrap=!S.wrap;setWrap();save()});
 $('#dl').addEventListener('click',()=>dl(fname(),$('#pre').dataset.txt.replace(/\n/g,'\r\n'),'text/plain'));
 const fab=$('#fab'),fio=new IntersectionObserver(es=>{fab.hidden=es[0].isIntersecting});fio.observe($('#hasil'));
 if(S.queue&&typeof S.queue.list=='string'&&!S.queue._mig){const it=[];if(S.queue.parent)it.push({name:'TOTAL',target:S.queue.ptarget||'',max:S.queue.plimit||'',parent:''});rows(S.queue.list).forEach(x=>it.push({name:x[0],target:x[1]||'',max:x[2]||'',parent:S.queue.parent?'TOTAL':''}));if(it.length)S.queue.items=it;S.queue._mig=1}
+if(S.qtree&&S.qtree.pcq===false&&!S.qtree._qm){S.qtree.qtype='default-small';S.qtree._qm=1}
 setWrap();renderTabs();renderForm();renderOut();
 function $(s){return document.querySelector(s)}
 }
