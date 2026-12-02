@@ -85,7 +85,22 @@ const M=[
  ['tup','Total upload','text','50M','',s=>s.total],
  ['qtype','Queue type','sel','pcq',QT],
  ['prate','Limit per IP (pcq-rate)','text','','Kosongkan = tanpa batas per IP, cukup dibagi rata',s=>s.qtype=='pcq'],
- ['items','Daftar queue tree','cards',[{name:'Pelanggan',target:'10.10.10.0/24',down:'60M',up:'30M',parent:''},{name:'Kantor',target:'192.168.10.0/24',down:'30M',up:'15M',parent:''},{name:'CCTV',target:'192.168.88.20',down:'5M',up:'5M',parent:''}],{add:'Tambah queue',title:'Queue',cols:[['name','Nama','Server'],['target','Target IP/subnet','192.168.88.0/24'],['down','Max download','20M','num'],['up','Max upload','10M','num'],['parent','Parent','','parent'],['prio','Priority','','sel',[['','Bawaan (8)'],['1','1 (tertinggi)'],['2','2'],['3','3'],['4','4'],['5','5'],['6','6'],['7','7'],['8','8 (terendah)']]],['qt','Queue type','','sel',[['','Ikuti pengaturan umum']].concat(QT)]],hint:'Queue yang dipilih sebagai parent menjadi induk dan jatahnya dibagi ke anak-anaknya. Sisa IP di target induk otomatis masuk queue "-lain".'}]]}
+ ['items','Daftar queue tree','cards',[{name:'Pelanggan',target:'10.10.10.0/24',down:'60M',up:'30M',parent:''},{name:'Kantor',target:'192.168.10.0/24',down:'30M',up:'15M',parent:''},{name:'CCTV',target:'192.168.88.20',down:'5M',up:'5M',parent:''}],{add:'Tambah queue',title:'Queue',cols:[['name','Nama','Server'],['target','Target IP/subnet','192.168.88.0/24'],['down','Max download','20M','num'],['up','Max upload','10M','num'],['parent','Parent','','parent'],['prio','Priority','','sel',[['','Bawaan (8)'],['1','1 (tertinggi)'],['2','2'],['3','3'],['4','4'],['5','5'],['6','6'],['7','7'],['8','8 (terendah)']]],['qt','Queue type','','sel',[['','Ikuti pengaturan umum']].concat(QT)]],hint:'Queue yang dipilih sebagai parent menjadi induk dan jatahnya dibagi ke anak-anaknya. Sisa IP di target induk otomatis masuk queue "-lain".'}]]},
+{id:'traffic',name:'Pisah Trafik',desc:'Pisahkan trafik game, sosmed, streaming dan lainnya lewat port atau domain, lalu beri queue sendiri atau arahkan ke ISP tertentu.',on:false,f:[
+ ['method','Deteksi port','sel','raw',[['raw','RAW + address-list (ringan, IP server dikumpulkan)'],['mangle','Mangle port langsung']]],
+ ['dest','Tujuan','sel','queue',[['queue','Queue Tree (limit dan prioritas)'],['route','Arahkan ke ISP tertentu'],['mark','Hanya tandai (connection-mark)']]],
+ ['clients','Subnet klien','list','10.0.0.0/8,172.16.0.0/12,192.168.0.0/16',{add:'Tambah subnet',ph:'100.64.0.0/10',hint:'Jaringan pelanggan/LAN yang trafiknya dipisah'}],
+ ['timeout','Timeout address-list','text','1h','Berapa lama IP server game diingat',s=>s.method=='raw'],
+ ['total','Masuk ke TOTAL-DOWN / TOTAL-UP','chk',false,'Aktifkan jika modul Queue Tree memakai induk TOTAL',s=>s.dest=='queue'],
+ ['quic','Blok QUIC (UDP 443)','chk',true,'Memaksa aplikasi memakai TCP agar domain sosmed/streaming terdeteksi'],
+ ['items','Kategori trafik','cards',[{name:'GAME',mode:'port',tcp:'5000-5508,5551-5559,5601-5700,9000-9010,10003,30000-30300',udp:'5000-5508,5551-5559,5601-5700,7086-7995,8001-8130,10003,10010-10650,13000-13080,17000-17100,20000-20100,30000-30300',down:'10M',up:'5M',prio:'1',gw:'192.168.1.1'},{name:'SOSMED',mode:'domain',domains:'*facebook.com,*fbcdn.net,*instagram.com,*cdninstagram.com,*tiktok*,*whatsapp.net,*x.com,*twimg.com',down:'20M',up:'10M',prio:'4',gw:'192.168.1.1'},{name:'STREAMING',mode:'domain',domains:'*googlevideo.com,*youtube.com,*ytimg.com,*netflix.com,*nflxvideo.net',down:'30M',up:'5M',prio:'6',gw:'192.168.2.1'}],{add:'Tambah kategori',title:'Kategori',cols:[
+  ['name','Nama','VIDEO-CALL'],['mode','Deteksi','','sel',[['port','Port'],['domain','Domain (tls-host)']]],
+  ['tcp','Port TCP','80,443','w',null,(s,x)=>x.mode!='domain'],['udp','Port UDP','3478-3481','w',null,(s,x)=>x.mode!='domain'],
+  ['domains','Domain (pisah koma, boleh *)','*zoom.us,*meet.google.com','w',null,(s,x)=>x.mode=='domain'],
+  ['down','Max download','10M','num',null,s=>s.dest=='queue'],['up','Max upload','5M','num',null,s=>s.dest=='queue'],
+  ['prio','Priority','','sel',[['','Bawaan (8)'],['1','1 (tertinggi)'],['2','2'],['3','3'],['4','4'],['5','5'],['6','6'],['7','7'],['8','8 (terendah)']],s=>s.dest=='queue'],
+  ['gw','Gateway ISP','192.168.1.1','ifc',null,s=>s.dest=='route']],
+  hint:'Port game di atas contoh umum, sesuaikan dengan game yang dipakai pelanggan. Rentang port terlalu lebar bisa ikut menangkap trafik lain.'}]]}
 ];
 let S;
 const def=()=>{const s={ros:'7',cmt:true,safe:true,tab:'basic',seed:Date.now()%1e9};for(const m of M){const o={on:m.on};for(const f of m.f)o[f[0]]=cl(f[3]);s[m.id]=o}return s};
@@ -254,7 +269,32 @@ qtree(s,o,w){const it=(s.items||[]).filter(x=>x.name||x.target);if(!it.length){w
    o.push(`/queue tree add name=${n}-${d} parent=${pa}${leaf?` packet-mark=${n}-${d}`:''} max-limit=${sp(mx)||'1M'}${pr?' priority='+pr:''}${leaf?' queue='+qn(KIND[x.name],d):''}`);
    if(!leaf&&x.target)o.push(`/queue tree add name=${n}-lain-${d} parent=${n}-${d} packet-mark=${n}-lain-${d} max-limit=${sp(mx)||'1M'} queue=${qn(KIND[x.name],d)}`)}}
  if(S.fw.on&&S.fw.fast)w.push('Queue Tree: FastTrack di modul Firewall aktif, paket yang di-fasttrack tidak melewati queue tree. Matikan FastTrack');
- if(S.queue.on)w.push('Queue Tree: Simple Queue juga aktif. Jangan pakai keduanya untuk IP yang sama, limit bisa dobel')}
+ if(S.queue.on)w.push('Queue Tree: Simple Queue juga aktif. Jangan pakai keduanya untuk IP yang sama, limit bisa dobel')},
+traffic(s,o,w){const v7=S.ros=='7',it=(s.items||[]).filter(x=>x.name);if(!it.length){w.push('Pisah Trafik: belum ada kategori');return}
+ const cl=list(s.clients);if(!cl.length){w.push('Pisah Trafik: isi subnet klien');return}
+ const N=x=>String(x.name).toUpperCase().replace(/[^A-Z0-9_-]+/g,'-'),chunks=t=>{const a=list(String(t||'').replace(/\s+/g,''));const r=[];for(let i=0;i<a.length;i+=15)r.push(a.slice(i,i+15).join(','));return r};
+ const MG='/ip firewall mangle add ',K='src-address-list=KLIEN';
+ for(const c of cl)o.push(`/ip firewall address-list add list=KLIEN address=${c}`);
+ if(s.dest=='queue')o.push('/queue type add name=pcq-down kind=pcq pcq-classifier=dst-address pcq-rate=0','/queue type add name=pcq-up kind=pcq pcq-classifier=src-address pcq-rate=0');
+ let dom=false;
+ for(const x of it){const n=N(x),cm=n+'-conn';if(S.cmt)o.push(`# ${n}`);
+  if(x.mode=='domain'){const ds=list(x.domains);if(!ds.length)w.push(`Pisah Trafik ${n}: domain kosong`);dom=dom||ds.length>0;
+   for(const d of ds)o.push(MG+`chain=prerouting ${K} protocol=tcp dst-port=443 tls-host=${d} connection-mark=no-mark action=mark-connection new-connection-mark=${cm} passthrough=yes comment="${n} ${d}"`)}
+  else{const P=[['tcp',chunks(x.tcp)],['udp',chunks(x.udp)]];if(!P[0][1].length&&!P[1][1].length)w.push(`Pisah Trafik ${n}: port TCP/UDP kosong`);
+   if(s.method=='raw'){for(const [pr,cs] of P)for(const c of cs)o.push(`/ip firewall raw add chain=prerouting ${K} dst-address-list=!KLIEN protocol=${pr} dst-port=${c} action=add-dst-to-address-list address-list=${n} address-list-timeout=${(s.timeout||'1h').trim()} comment="${n} ${pr}"`);
+    o.push(MG+`chain=prerouting ${K} dst-address-list=${n} connection-mark=no-mark action=mark-connection new-connection-mark=${cm} passthrough=yes comment="${n}"`)}
+   else for(const [pr,cs] of P)for(const c of cs)o.push(MG+`chain=prerouting ${K} dst-address-list=!KLIEN protocol=${pr} dst-port=${c} connection-mark=no-mark action=mark-connection new-connection-mark=${cm} passthrough=yes comment="${n} ${pr}"`)}
+  if(s.dest=='queue'){o.push(MG+`chain=forward connection-mark=${cm} ${K} action=mark-packet new-packet-mark=${n}-up passthrough=no`,MG+`chain=forward connection-mark=${cm} dst-address-list=KLIEN action=mark-packet new-packet-mark=${n}-down passthrough=no`);
+   const pr=+x.prio;for(const [d,mx,root] of [['down',x.down,'TOTAL-DOWN'],['up',x.up,'TOTAL-UP']])o.push(`/queue tree add name=${n}-${d} parent=${s.total?root:'global'} packet-mark=${n}-${d} max-limit=${(mx||'1M').trim()}${pr?' priority='+pr:''} queue=pcq-${d}`)}
+  else if(s.dest=='route'){const g=(x.gw||'').trim();if(!g){w.push(`Pisah Trafik ${n}: gateway kosong`);continue}
+   if(v7)o.push(`/routing table add name=to-${n} fib`);
+   o.push(MG+`chain=prerouting connection-mark=${cm} ${K} action=mark-routing new-routing-mark=to-${n} passthrough=no`,`/ip route add dst-address=0.0.0.0/0 gateway=${g} ${v7?'routing-table':'routing-mark'}=to-${n} check-gateway=ping comment="${n}"`)}}
+ if(s.quic&&dom)o.push(`/ip firewall filter add chain=forward ${K} protocol=udp dst-port=443 action=drop comment="blok QUIC agar tls-host terdeteksi"`);
+ if(dom&&!s.quic)w.push('Pisah Trafik: tanpa blok QUIC, YouTube/sosmed sering lewat UDP 443 dan tidak terdeteksi tls-host');
+ if(s.dest=='queue'&&S.fw.on&&S.fw.fast)w.push('Pisah Trafik: FastTrack aktif, trafik yang di-fasttrack tidak masuk queue tree');
+ if(s.dest=='queue'&&S.qtree.on)w.push('Pisah Trafik: modul Queue Tree juga menandai paket di chain forward. Taruh rule Pisah Trafik di atas rule Queue Tree agar tidak tertimpa');
+ if(s.dest=='route'&&S.lb.on)w.push('Pisah Trafik: Load Balance juga memberi connection-mark. Taruh rule Pisah Trafik di atas mangle load balance');
+ if(s.total&&!(S.qtree.on&&S.qtree.total))w.push('Pisah Trafik: TOTAL-DOWN/UP belum dibuat. Aktifkan modul Queue Tree dengan induk TOTAL, atau matikan opsi ini')}
 };
 
 function ifs(){const a=[...Array(12)].map((_,i)=>'ether'+(i+1)).concat(['sfp1','sfp-sfpplus1','wlan1','wlan2']);
@@ -270,7 +310,7 @@ function renderForm(){const m=M.find(x=>x.id==S.tab),s=S[m.id];
   if(t=='chk')return `<div class="f w"><label class="chk"><input type="checkbox" id="${fid}" data-k="${id}"${v?' checked':''}> ${esc(lab)}</label>${hint}</div>`;
   if(t=='sel')return `<div class="f"><label for="${fid}">${esc(lab)}</label><select id="${fid}" data-k="${id}">${o.map(x=>{const[a,b]=Array.isArray(x)?x:[x,x];return `<option value="${esc(a)}"${a==v?' selected':''}>${esc(b)}</option>`}).join('')}</select></div>`;
   if(t=='cards'){const A=Array.isArray(v)&&v.length?v:[{}];
-   return `<div class="f w cf" data-ck="${id}"><div class="lh"><span class="lab">${esc(lab)}</span><button type="button" class="addb" data-cadd="${id}">+ ${esc(o.add)}</button></div>${A.map((it,i)=>`<div class="card2" data-ci="${i}"><div class="ch"><b>${esc(it.name?it.name:o.title+' '+(i+1))}</b><button type="button" class="del" data-cdel="${i}" aria-label="Hapus ${esc(o.title)} ${i+1}">&times;</button></div><div class="cg">${o.cols.map(([k,l,ph,kind,opt])=>{const val=it[k]??'',fid=`c-${id}-${i}-${k}`;
+   return `<div class="f w cf" data-ck="${id}"><div class="lh"><span class="lab">${esc(lab)}</span><button type="button" class="addb" data-cadd="${id}">+ ${esc(o.add)}</button></div>${A.map((it,i)=>`<div class="card2" data-ci="${i}"><div class="ch"><b>${esc(it.name?it.name:o.title+' '+(i+1))}</b><button type="button" class="del" data-cdel="${i}" aria-label="Hapus ${esc(o.title)} ${i+1}">&times;</button></div><div class="cg">${o.cols.filter(c=>!c[5]||c[5](s,it)).map(([k,l,ph,kind,opt])=>{const val=it[k]??'',fid=`c-${id}-${i}-${k}`;
      const pn=kind=='parent'?[...new Set(A.map(z=>(z.name||'').trim()).filter(n=>n&&n!=(it.name||'').trim()).concat(val?[val]:[]))]:[];
      const inp=kind=='parent'?`<select id="${fid}" data-c="${k}"><option value="">Tidak ada</option>${pn.map(n=>`<option value="${esc(n)}"${n==val?' selected':''}>${esc(n)}</option>`).join('')}</select>`:kind=='sel'?`<select id="${fid}" data-c="${k}">${opt.map(([a,b])=>`<option value="${esc(a)}"${a==val?' selected':''}>${esc(b)}</option>`).join('')}</select>`:`<input type="text" id="${fid}" data-c="${k}" value="${esc(val)}" placeholder="${esc(ph)}" spellcheck="false" autocapitalize="off"${kind=='ifc'?' list="iflist"':''}${kind=='num'?' inputmode="numeric"':''}>`;
      const lb2=k=='table'?(S.ros=='6'?'Routing mark':'Routing table'):l;return `<div class="cfld${kind=='w'?' w':''}"><label for="${fid}">${esc(lb2)}</label>${inp}</div>`}).join('')}</div></div>`).join('')}${o.hint?`<span class="hint">${esc(o.hint)}</span>`:''}</div>`}
@@ -335,7 +375,7 @@ function collect(w){const clean=i=>i.value.replace(/,/g,'').trim();
  return w.classList.contains('rf')?[...w.querySelectorAll('.rrow')].map(r=>[...r.querySelectorAll('input')].map(clean).join(',')).join('\n'):[...w.querySelectorAll('.lrow input')].map(clean).join(',')}
 fm.addEventListener('input',e=>{const t=e.target,s=S[S.tab];if(t.id=='on')return;const cc=t.closest('.card2');if(cc&&t.dataset.c){const k=cc.closest('[data-ck]').dataset.ck,i=+cc.dataset.ci;if(!Array.isArray(s[k])||!s[k].length)s[k]=[{}];s[k][i]=s[k][i]||{};s[k][i][t.dataset.c]=t.value;renderOut();return}
  const fw=t.closest('[data-fk]');if(fw){s[fw.dataset.fk]=collect(fw);renderOut();return}if(!t.dataset.k)return;s[t.dataset.k]=t.type=='checkbox'?t.checked:t.value;renderOut()});
-fm.addEventListener('change',e=>{const t=e.target;if(t.id=='on'){S[S.tab].on=t.checked;renderTabs();renderOut();return}if(t.closest('.cf')){if(t.dataset.c=='name'){const id=document.activeElement?.id;renderForm();if(id)document.getElementById(id)?.focus()}return}if(t.tagName=='SELECT'||t.type=='checkbox'){const id=t.id;if(t.dataset.k=='method')renderTabs();renderForm();document.getElementById(id)?.focus()}});
+fm.addEventListener('change',e=>{const t=e.target;if(t.id=='on'){S[S.tab].on=t.checked;renderTabs();renderOut();return}if(t.closest('.cf')){if(t.dataset.c=='mode'){renderForm();return}if(t.dataset.c=='name'){const id=document.activeElement?.id;renderForm();if(id)document.getElementById(id)?.focus()}return}if(t.tagName=='SELECT'||t.type=='checkbox'){const id=t.id;if(t.dataset.k=='method')renderTabs();renderForm();document.getElementById(id)?.focus()}});
 fm.addEventListener('click',e=>{const t=e.target;const cb=t.closest('[data-cadd],[data-cdel]');
  if(cb){const k=cb.closest('[data-ck]').dataset.ck,s=S[S.tab];let a=Array.isArray(s[k])?s[k]:[];if(!a.length)a=[{}];
   if(cb.dataset.cadd!==undefined){a.push({});s[k]=a;renderForm();renderOut();const cs=document.querySelectorAll(`[data-ck="${k}"] .card2`);cs[cs.length-1].querySelector('input,select').focus()}
