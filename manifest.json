@@ -1,0 +1,22 @@
+{
+  "name": "Skrip Generat — Generator Skrip MikroTik",
+  "short_name": "Skrip Generat",
+  "description": "Generator skrip MikroTik RouterOS v6 dan v7 untuk RT/RW net: PPPoE, hotspot, load balance, firewall, queue, pisah trafik.",
+  "lang": "id",
+  "start_url": "./generator.html?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0c0e10",
+  "theme_color": "#0c0e10",
+  "categories": ["utilities", "productivity"],
+  "icons": [
+    {"src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "assets/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Generator", "url": "./generator.html", "icons": [{"src": "assets/icons/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Panduan", "url": "./panduan.html", "icons": [{"src": "assets/icons/icon-192.png", "sizes": "192x192"}]}
+  ]
+}
