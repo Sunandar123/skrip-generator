@@ -1,5 +1,5 @@
 // Service worker Skrip Generat. Naikkan V setiap kali ?v= di halaman dinaikkan.
-const V = '20';
+const V = '21';
 const CACHE = 'skrip-generat-' + V;
 const CORE = ['./', 'index.html', 'generator.html', 'panduan.html', 'manifest.json',
   'assets/base.css?v=' + V, 'assets/site.css?v=' + V, 'assets/app.js?v=' + V, 'assets/pwa.js?v=' + V,
