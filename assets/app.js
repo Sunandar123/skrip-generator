@@ -413,6 +413,10 @@ $('#tabs').addEventListener('click',e=>{const sb=e.target.closest('[data-lbm]');
 document.querySelectorAll('[data-ros]').forEach(b=>b.addEventListener('click',()=>{S.ros=b.dataset.ros;renderTabs();renderForm();renderOut()}));
 $('#cmt').addEventListener('change',e=>{S.cmt=e.target.checked;renderOut()});
 $('#safe').addEventListener('change',e=>{S.safe=e.target.checked;renderOut()});
+const ob=$('#optBtn'),op=$('#optPop'),optSet=v=>{op.hidden=!v;ob.setAttribute('aria-expanded',v)};
+ob.addEventListener('click',e=>{e.stopPropagation();optSet(op.hidden)});
+document.addEventListener('click',e=>{if(!op.hidden&&!e.target.closest('.optw'))optSet(false)});
+document.addEventListener('keydown',e=>{if(e.key=='Escape'&&!op.hidden){optSet(false);ob.focus()}});
 $('#vseg').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;S.view=b.dataset.v;renderOut()});
 $('#presets').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;const p=PRESET[b.dataset.p];for(const m of M)S[m.id].on=p.includes(m.id);S.tab=p[1]||p[0];renderTabs();renderForm();renderOut()});
 function dl(name,text,type){const u=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
