@@ -72,6 +72,16 @@ const M=[
  ['svc','Matikan telnet, ftp, www, api','chk',true],
  ['mac','Neighbor & MAC-winbox hanya di LAN','chk',true],
  ['fast','FastTrack','chk',false,'Mematikan efek queue/rate-limit PPPoE. Biarkan mati jika pakai limit.']]},
+{id:'portfw',name:'Port Forwarding',desc:'Buka akses dari internet ke CCTV, NVR, server atau ONT di jaringan lokal (dst-nat).',on:false,f:[
+ ['hairpin','Hairpin NAT','chk',false,'Agar perangkat di LAN juga bisa membuka lewat IP publik / domain'],
+ ['pubip','IP publik (opsional)','text','','Isi jika IP publik statis. Kosong = semua IP milik router',s=>s.hairpin],
+ ['lansub','Subnet LAN','list','192.168.88.0/24',{add:'Tambah subnet',ph:'10.10.10.0/24'},s=>s.hairpin],
+ ['items','Daftar port forward','cards',[{name:'CCTV',proto:'tcp',port:'8080',ip:'192.168.88.20',toport:'80',wan:'',src:''},{name:'NVR',proto:'tcp+udp',port:'37777',ip:'192.168.88.21',toport:'',wan:'',src:''}],{add:'Tambah port forward',title:'Port',cols:[
+  ['name','Nama','Server'],['proto','Protokol','','sel',[['tcp','TCP'],['udp','UDP'],['tcp+udp','TCP + UDP']]],
+  ['port','Port luar','8080'],['toport','Port dalam (opsional)','sama dengan luar'],
+  ['ip','IP tujuan','192.168.88.30'],['wan','Interface WAN (opsional)','otomatis','ifc'],
+  ['src','Izinkan dari (opsional)','IP/subnet, kosong = semua','w']],
+  hint:'Port luar boleh rentang, misal 5000-5010. Hindari port layanan router (80, 443, 8291, 22).'}]]},
 {id:'vlan',name:'VLAN',desc:'Banyak VLAN sekaligus, lengkap dengan IP dan DHCP.',on:false,f:[
  ['parent','Interface induk','text','bridge-lan'],
  ['list','Daftar VLAN','rows','10,vlan10-kantor,192.168.10.1/24\n20,vlan20-pelanggan,192.168.20.1/24',{cols:[['ID','30',1],['Nama','vlan30'],['IP/CIDR','192.168.30.1/24']],add:'Tambah VLAN'}],
@@ -100,7 +110,19 @@ const M=[
   ['down','Max download','10M','num',null,s=>s.dest=='queue'],['up','Max upload','5M','num',null,s=>s.dest=='queue'],
   ['prio','Priority','','sel',[['','Bawaan (8)'],['1','1 (tertinggi)'],['2','2'],['3','3'],['4','4'],['5','5'],['6','6'],['7','7'],['8','8 (terendah)']],s=>s.dest=='queue'],
   ['gw','Gateway ISP','192.168.1.1','ifc',null,s=>s.dest=='route']],
-  hint:'Port game di atas contoh umum, sesuaikan dengan game yang dipakai pelanggan. Rentang port terlalu lebar bisa ikut menangkap trafik lain.'}]]}
+  hint:'Port game di atas contoh umum, sesuaikan dengan game yang dipakai pelanggan. Rentang port terlalu lebar bisa ikut menangkap trafik lain.'}]]},
+{id:'netwatch',name:'Netwatch & Notifikasi',desc:'Pantau ISP, OLT atau server. Kirim pesan Telegram atau WhatsApp saat mati dan hidup lagi, bisa sekalian mematikan route.',on:false,f:[
+ ['notif','Kirim notifikasi lewat','sel','telegram',[['telegram','Telegram bot'],['mpwa','WhatsApp (MPWA)'],['none','Tanpa notifikasi']]],
+ ['tg_token','Token bot Telegram','text','','Dari @BotFather, contoh 123456789:AAH...',s=>s.notif=='telegram'],
+ ['tg_chat','Chat ID','text','','ID akun atau grup penerima, contoh -1001234567890',s=>s.notif=='telegram'],
+ ['wa_url','URL API kirim pesan MPWA','text','','Contoh https://mpwa.domainanda/send-message',s=>s.notif=='mpwa'],
+ ['wa_key','API key','text','','',s=>s.notif=='mpwa'],
+ ['wa_sender','Nomor pengirim','text','','Nomor WA yang terhubung di MPWA, contoh 62812...',s=>s.notif=='mpwa'],
+ ['wa_to','Nomor tujuan','text','','Nomor atau ID grup penerima, contoh 62813...',s=>s.notif=='mpwa'],
+ ['items','Daftar pantauan','cards',[{name:'ISP-1',host:'192.168.1.1',interval:'30s',timeout:'1s',route:''},{name:'Internet',host:'8.8.8.8',interval:'30s',timeout:'1s',route:''},{name:'OLT',host:'192.168.100.1',interval:'1m',timeout:'1s',route:''}],{add:'Tambah pantauan',title:'Pantauan',cols:[
+  ['name','Nama','ISP-2'],['host','Host / IP','1.1.1.1'],['interval','Interval','30s'],['timeout','Timeout','1s'],
+  ['route','Matikan route berkomentar (opsional)','contoh: default ISP','w']],
+  hint:'Isi komentar route (dari modul IP Route) agar route itu dimatikan saat host mati dan dinyalakan lagi saat hidup.'}]]}
 ];
 let S;
 const def=()=>{const s={ros:'7',cmt:true,safe:true,tab:'basic',seed:Date.now()%1e9};for(const m of M){const o={on:m.on};for(const f of m.f)o[f[0]]=cl(f[3]);s[m.id]=o}return s};
@@ -110,7 +132,10 @@ if(S.safe===undefined)S.safe=true;
 if(S.wrap===undefined)S.wrap=true;
 if(!S.view)S.view='mod';
 for(const m of M){S[m.id]=S[m.id]||{on:m.on};for(const f of m.f)if(S[m.id][f[0]]===undefined)S[m.id][f[0]]=cl(f[3])}
-const save=()=>{try{localStorage.setItem('mtgen1',JSON.stringify(S))}catch(e){}};
+const PK='mtgen-prof';let P=null;try{P=JSON.parse(localStorage.getItem(PK))}catch(e){}
+if(!P||!P.list||!P.cur){P={cur:'Router Utama',list:{}}}
+if(!P.list[P.cur])P.list[P.cur]=S;
+const save=()=>{P.list[P.cur]=S;try{localStorage.setItem('mtgen1',JSON.stringify(S));localStorage.setItem(PK,JSON.stringify(P))}catch(e){}};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const q=t=>'"'+String(t).replace(/["\\$?]/g,'\\$&')+'"';
 const nm=t=>/^[A-Za-z0-9._\-]+$/.test(t)?t:q(t);
@@ -294,7 +319,33 @@ traffic(s,o,w){const v7=S.ros=='7',it=(s.items||[]).filter(x=>x.name);if(!it.len
  if(s.dest=='queue'&&S.fw.on&&S.fw.fast)w.push('Pisah Trafik: FastTrack aktif, trafik yang di-fasttrack tidak masuk queue tree');
  if(s.dest=='queue'&&S.qtree.on)w.push('Pisah Trafik: modul Queue Tree juga menandai paket di chain forward. Taruh rule Pisah Trafik di atas rule Queue Tree agar tidak tertimpa');
  if(s.dest=='route'&&S.lb.on)w.push('Pisah Trafik: Load Balance juga memberi connection-mark. Taruh rule Pisah Trafik di atas mangle load balance');
- if(s.total&&!(S.qtree.on&&S.qtree.total))w.push('Pisah Trafik: TOTAL-DOWN/UP belum dibuat. Aktifkan modul Queue Tree dengan induk TOTAL, atau matikan opsi ini')}
+ if(s.total&&!(S.qtree.on&&S.qtree.total))w.push('Pisah Trafik: TOTAL-DOWN/UP belum dibuat. Aktifkan modul Queue Tree dengan induk TOTAL, atau matikan opsi ini')},
+portfw(s,o,w){const it=(s.items||[]).filter(x=>x.port||x.ip);if(!it.length){w.push('Port Forwarding: belum ada port');return}
+ const used={},svc=/^(21|22|23|80|443|8291|8728|8729)$/;
+ const auto=S.lb.on?'in-interface-list=WAN-LB':S.basic.on?`in-interface=${nm(wanIf())}`:'';
+ if(!s.hairpin&&!auto&&it.some(x=>!x.wan))w.push('Port Forwarding: isi Interface WAN, atau aktifkan modul Dasar/Load Balance');
+ it.forEach((x,i)=>{const n=(x.name||'PF'+(i+1)).trim(),port=String(x.port||'').replace(/\s/g,''),ip=String(x.ip||'').trim(),tp=String(x.toport||'').replace(/\s/g,'');
+  if(!port){w.push(`Port Forwarding ${n}: port luar kosong`);return}if(!isIP(ip)){w.push(`Port Forwarding ${n}: IP tujuan harus IP`);return}
+  if(svc.test(port))w.push(`Port Forwarding ${n}: port ${port} juga dipakai layanan router, pilih port luar lain`);
+  const ps=x.proto=='tcp+udp'?['tcp','udp']:[x.proto||'tcp'];
+  for(const pr of ps){const k=pr+':'+port;if(used[k])w.push(`Port ${pr} ${port} dipakai dua kali: ${used[k]} dan ${n}`);used[k]=n}
+  const m=s.hairpin?(s.pubip&&s.pubip.trim()?`dst-address=${s.pubip.trim()}`:'dst-address-type=local'):(x.wan&&x.wan.trim()?`in-interface=${nm(x.wan.trim())}`:auto||'dst-address-type=local');
+  for(const pr of ps)o.push(`/ip firewall nat add chain=dstnat ${m} protocol=${pr} dst-port=${port}${x.src&&x.src.trim()?' src-address='+x.src.trim():''} action=dst-nat to-addresses=${ip}${tp?' to-ports='+tp:''} comment=${q('PF '+n)}`)});
+ if(s.hairpin){const ls=list(s.lansub);if(!ls.length)w.push('Hairpin NAT: isi subnet LAN');for(const c of ls)o.push(`/ip firewall nat add chain=srcnat src-address=${c} dst-address=${c} action=masquerade comment="hairpin NAT"`);
+  if(!(s.pubip&&s.pubip.trim()))w.push('Hairpin tanpa IP publik: rule berlaku untuk semua IP router. Pastikan port luar tidak bentrok dengan layanan router')}},
+netwatch(s,o,w){const v7=S.ros=='7',it=(s.items||[]).filter(x=>x.host||x.name);if(!it.length){w.push('Netwatch: belum ada pantauan');return}
+ const R=S.basic.identity||'Router',out=v7?'output=none':'keep-result=no',E=encodeURIComponent,T=v=>String(v||'').trim();
+ let can=s.notif!='none';
+ if(s.notif=='telegram'&&(!T(s.tg_token)||!T(s.tg_chat))){w.push('Netwatch: isi token bot dan chat ID Telegram');can=false}
+ if(s.notif=='mpwa'&&(!T(s.wa_url)||!T(s.wa_key)||!T(s.wa_sender)||!T(s.wa_to))){w.push('Netwatch: isi URL, API key, nomor pengirim dan tujuan MPWA');can=false}
+ const send=msg=>!can?'':s.notif=='telegram'?`/tool fetch url="https://api.telegram.org/bot${T(s.tg_token)}/sendMessage?chat_id=${E(T(s.tg_chat))}&text=${E(msg)}" ${out}`
+  :`/tool fetch url="${T(s.wa_url)}${T(s.wa_url).includes('?')?'&':'?'}api_key=${E(T(s.wa_key))}&sender=${E(T(s.wa_sender))}&number=${E(T(s.wa_to))}&message=${E(msg)}" ${out}`;
+ for(const x of it){const h=T(x.host),n=T(x.name)||h;if(!isIP(h)){w.push(`Netwatch ${n}: host harus IP`);continue}
+  const rt=T(x.route),dn=[rt?`/ip route disable [find comment="${rt.replace(/"/g,'')}"]`:'',send(`[${R}] DOWN: ${n} (${h}) tidak merespons`)].filter(Boolean).join('; '),
+   up=[rt?`/ip route enable [find comment="${rt.replace(/"/g,'')}"]`:'',send(`[${R}] UP: ${n} (${h}) normal kembali`)].filter(Boolean).join('; ');
+  o.push(`/tool netwatch add host=${h} interval=${T(x.interval)||'30s'} timeout=${T(x.timeout)||'1s'} comment=${q(n)}${dn?' down-script='+q(dn):''}${up?' up-script='+q(up):''}`)}
+ if(can&&S.fw.on&&S.fw.dropdns===false)0;
+ if(can)w.push('Netwatch: router harus bisa resolve DNS dan akses internet agar notifikasi terkirim. Coba kirim tes dulu dari Terminal')}
 };
 
 function ifs(){const a=[...Array(12)].map((_,i)=>'ether'+(i+1)).concat(['sfp1','sfp-sfpplus1','wlan1','wlan2']);
@@ -403,8 +454,32 @@ const wb=$('#wrap'),setWrap=()=>{$('#pre').classList.toggle('wrap',S.wrap);wb.se
 wb.addEventListener('click',()=>{S.wrap=!S.wrap;setWrap();save()});
 $('#dl').addEventListener('click',()=>dl(fname(),$('#pre').dataset.txt.replace(/\n/g,'\r\n'),'text/plain'));
 const fab=$('#fab'),fio=new IntersectionObserver(es=>{fab.hidden=es[0].isIntersecting});fio.observe($('#hasil'));
-if(S.queue&&typeof S.queue.list=='string'&&!S.queue._mig){const it=[];if(S.queue.parent)it.push({name:'TOTAL',target:S.queue.ptarget||'',max:S.queue.plimit||'',parent:''});rows(S.queue.list).forEach(x=>it.push({name:x[0],target:x[1]||'',max:x[2]||'',parent:S.queue.parent?'TOTAL':''}));if(it.length)S.queue.items=it;S.queue._mig=1}
-if(S.qtree&&S.qtree.pcq===false&&!S.qtree._qm){S.qtree.qtype='default-small';S.qtree._qm=1}
+function norm(s){if(!s||!s.basic)s=def();if(s.safe===undefined)s.safe=true;if(s.wrap===undefined)s.wrap=true;if(!s.view)s.view='mod';if(!s.tab||!M.some(m=>m.id==s.tab))s.tab='basic';if(!s.seed)s.seed=Date.now()%1e9;if(!s.ros)s.ros='7';
+ for(const m of M){s[m.id]=s[m.id]||{on:m.on};for(const f of m.f)if(s[m.id][f[0]]===undefined)s[m.id][f[0]]=cl(f[3])}
+ if(s.queue&&typeof s.queue.list=='string'&&!s.queue._mig){const it=[];if(s.queue.parent)it.push({name:'TOTAL',target:s.queue.ptarget||'',max:s.queue.plimit||'',parent:''});rows(s.queue.list).forEach(x=>it.push({name:x[0],target:x[1]||'',max:x[2]||'',parent:s.queue.parent?'TOTAL':''}));if(it.length)s.queue.items=it;s.queue._mig=1}
+ if(s.qtree&&s.qtree.pcq===false&&!s.qtree._qm){s.qtree.qtype='default-small';s.qtree._qm=1}
+ return s}
+S=norm(S);P.list[P.cur]=S;
+const pd=$('#profDlg');
+function renderProf(){$('#profName').textContent=P.cur;const ns=Object.keys(P.list);
+ $('#profList').innerHTML=ns.map(n=>`<div class="prow${n==P.cur?' cur':''}"><div><b>${esc(n)}</b><span>${n==P.cur?'Sedang dipakai':M.filter(m=>P.list[n][m.id]&&P.list[n][m.id].on).length+' modul aktif'}</span></div><div class="pacts">${n==P.cur?'':`<button class="btn" data-puse="${esc(n)}">Pakai</button>`}<button class="btn" data-pren="${esc(n)}">Ganti nama</button>${ns.length>1?`<button class="btn del2" data-pdel="${esc(n)}">Hapus</button>`:''}</div></div>`).join('')}
+function useProf(n){save();P.cur=n;S=norm(cl(P.list[n]));P.list[n]=S;subOpen=S.tab=='lb';setWrap();renderTabs();renderForm();renderOut();renderProf()}
+const uniq=n=>{let b=n.trim()||'Router',k=b,i=2;while(P.list[k])k=`${b} (${i++})`;return k};
+$('#profBtn').addEventListener('click',()=>{renderProf();pd.hidden=false;$('#profNew').focus()});
+$('#profClose').addEventListener('click',()=>pd.hidden=true);
+pd.addEventListener('click',e=>{if(e.target==pd)pd.hidden=true});
+document.addEventListener('keydown',e=>{if(e.key=='Escape'&&!pd.hidden)pd.hidden=true});
+$('#profAdd').addEventListener('click',()=>{const v=$('#profNew').value;if(!v.trim()){$('#profNew').focus();return}const n=uniq(v);save();P.list[n]=$('#profCopy').checked?cl(S):def();$('#profNew').value='';useProf(n);pd.hidden=true});
+$('#profNew').addEventListener('keydown',e=>{if(e.key=='Enter')$('#profAdd').click()});
+$('#profList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.puse){useProf(b.dataset.puse);pd.hidden=true}
+ if(b.dataset.pren){const o=b.dataset.pren,v=prompt('Nama baru untuk '+o,o);if(!v||!v.trim()||v.trim()==o)return;const n=uniq(v);P.list[n]=P.list[o];delete P.list[o];if(P.cur==o)P.cur=n;save();renderProf()}
+ if(b.dataset.pdel){const n=b.dataset.pdel;if(!confirm('Hapus profil "'+n+'"? Isiannya hilang dari perangkat ini.'))return;delete P.list[n];if(P.cur==n)useProf(Object.keys(P.list)[0]);else{save();renderProf()}}});
+$('#profExp').addEventListener('click',()=>{save();dl('skrip-generat-profil.json',JSON.stringify({app:'skrip-generat',ver:1,list:P.list},null,2),'application/json')});
+$('#profImp').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const d=JSON.parse(await f.text()),L=d&&d.list?d.list:d;let c=0;for(const [k,v] of Object.entries(L||{}))if(v&&typeof v=='object'&&v.basic){P.list[uniq(k)]=norm(v);c++}
+  save();renderProf();$('#profMsg').textContent=c?`${c} profil diimpor`:'Tidak ada profil yang dikenali di file itu'}catch(x){$('#profMsg').textContent='File tidak bisa dibaca sebagai profil Skrip Generat'}});
+renderProf();
 setWrap();renderTabs();renderForm();renderOut();
 function $(s){return document.querySelector(s)}
 }

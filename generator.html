@@ -15,8 +15,8 @@
 <meta name="apple-mobile-web-app-title" content="Skrip Generat">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/base.css?v=18">
-<link rel="stylesheet" href="assets/site.css?v=18">
+<link rel="stylesheet" href="assets/base.css?v=19">
+<link rel="stylesheet" href="assets/site.css?v=19">
 </head>
 <body>
 <header class="nav"><div class="in"><a class="brand" href="index.html"><i></i>Skrip Generat</a><nav class="links"><button class="inst" id="installBtn" hidden>Install aplikasi</button><a href="index.html">Beranda</a><a href="generator.html" aria-current="page">Generator</a><a href="panduan.html">Panduan</a></nav></div></header>
@@ -24,6 +24,7 @@
 <header class="top">
   <div><h1>Generator skrip</h1><p>Isi form per modul, skrip RouterOS langsung jadi. Tempel di Terminal Winbox atau jalankan sebagai file .rsc.</p></div>
   <div class="glob">
+    <button class="prof" id="profBtn" aria-haspopup="dialog">Router: <b id="profName"></b> <span aria-hidden="true">▾</span></button>
     <div class="seg" role="group" aria-label="Versi RouterOS"><button data-ros="6">RouterOS v6</button><button data-ros="7">RouterOS v7</button></div>
     <label class="chk sw"><input type="checkbox" id="cmt"> Komentar</label>
     <label class="chk sw" title="Perintah add dibungkus :do on-error supaya /import tidak berhenti jika objek sudah ada"><input type="checkbox" id="safe"> Mode aman</label>
@@ -45,10 +46,19 @@
     <div class="code" id="pre"></div>
   </section>
 </main>
+<div class="pdlg" id="profDlg" hidden role="dialog" aria-modal="true" aria-labelledby="profT"><div class="pbox">
+  <div class="phead"><h2 id="profT">Profil router</h2><button class="x" id="profClose" aria-label="Tutup">&times;</button></div>
+  <p class="hint">Setiap profil menyimpan semua isian generator untuk satu router. Tersimpan di perangkat ini; ekspor untuk cadangan atau pindah HP.</p>
+  <div id="profList"></div>
+  <div class="padd"><input id="profNew" type="text" placeholder="Nama router baru, misal Router Cabang" aria-label="Nama router baru"><button class="btn" id="profAdd">Tambah</button></div>
+  <label class="chk"><input type="checkbox" id="profCopy" checked> Salin isian dari profil sekarang</label>
+  <div class="tools"><button class="btn" id="profExp">Ekspor semua (.json)</button><label class="btn" for="profImp" tabindex="0">Impor .json</label><input type="file" id="profImp" accept=".json,application/json" hidden></div>
+  <p class="hint" id="profMsg" role="status"></p>
+</div></div>
 <a class="fab" id="fab" href="#hasil" hidden>Lihat skrip&nbsp;·&nbsp;<span id="fabn"></span></a>
 <p class="note">Cek dulu sebelum dijalankan di router produksi: nama interface, IP, dan pastikan akses remote (Winbox, tunnel, VPN) tidak ikut terblokir firewall. Backup dulu dengan <code>/export file=backup-awal</code>. Mode aman membuat perintah yang objeknya sudah ada dilewati, bukan menghentikan import.</p>
 <footer class="foot"><div class="in"><span>Skrip Generat · generator skrip MikroTik RouterOS v6 dan v7</span><span>Semua skrip dibuat di browser Anda, tidak ada data yang dikirim ke server.</span></div></footer>
-<script src="assets/app.js?v=18"></script>
-<script src="assets/pwa.js?v=18"></script>
+<script src="assets/app.js?v=19"></script>
+<script src="assets/pwa.js?v=19"></script>
 </body>
 </html>
