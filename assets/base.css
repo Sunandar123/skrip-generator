@@ -119,3 +119,7 @@ main{grid-template-columns:minmax(0,1fr);gap:12px}
 .cfld{display:flex;flex-direction:column;gap:4px}.cfld.w{grid-column:1/-1}
 .cfld label{font-size:13px;font-weight:600;color:var(--mut)}
 .cfld input,.cfld select{background:var(--panel);padding:9px 10px}
+.code .ln{cursor:pointer;border-radius:4px;transition:background .15s}
+.code .ln:hover{background:#ffffff0d}
+.code .ln.ok{background:#1d6b3866;box-shadow:inset 3px 0 0 #2e9a55}
+@media(prefers-reduced-motion:reduce){.code .ln{transition:none}}

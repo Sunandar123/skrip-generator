@@ -391,7 +391,12 @@ fm.addEventListener('click',e=>{const t=e.target;const cb=t.closest('[data-cadd]
 async function clip(t){try{await navigator.clipboard.writeText(t);return}catch(e){}
  const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy')}catch(x){}ta.remove()}
 $('#copy').addEventListener('click',async()=>{const b=$('#copy');await clip($('#pre').dataset.txt);b.textContent='Tersalin';setTimeout(()=>b.textContent=S.view!='all'?'Salin modul':'Salin semua',1500)});
-$('#pre').addEventListener('click',async e=>{const b=e.target.closest('.cp');if(!b)return;const s=SECS[+b.dataset.i];if(!s)return;await clip(s.lines.join('\n'));
+$('#pre').addEventListener('click',async e=>{const ln=e.target.closest('.ln');
+ if(ln&&!e.target.closest('.cp')){const sel=getSelection();if(sel&&String(sel).trim())return;const t=ln.textContent.trim();if(!t)return;await clip(t);
+  document.querySelectorAll('.ln.ok').forEach(x=>x.classList.remove('ok'));ln.classList.add('ok');clearTimeout(ln._h);ln._h=setTimeout(()=>ln.classList.remove('ok'),1400);
+  let tt=document.getElementById('lnToast');if(!tt){tt=document.createElement('div');tt.id='lnToast';tt.className='pwa-toast';tt.setAttribute('role','status');document.body.appendChild(tt)}
+  tt.textContent='1 baris disalin';tt.hidden=false;clearTimeout(tt._h);tt._h=setTimeout(()=>tt.hidden=true,1500);return}
+ const b=e.target.closest('.cp');if(!b)return;const s=SECS[+b.dataset.i];if(!s)return;await clip(s.lines.join('\n'));
  b.classList.add('ok');b.lastChild.textContent='Tersalin';setTimeout(()=>{b.classList.remove('ok');b.lastChild.textContent='Salin'},1500)});
 $('#impcp').addEventListener('click',async e=>{const b=e.currentTarget;await clip($('#impcmd').textContent);b.classList.add('ok');b.lastChild.textContent='Tersalin';setTimeout(()=>{b.classList.remove('ok');b.lastChild.textContent='Salin'},1500)});
 const wb=$('#wrap'),setWrap=()=>{$('#pre').classList.toggle('wrap',S.wrap);wb.setAttribute('aria-pressed',S.wrap)};
